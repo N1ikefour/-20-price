@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Корректировка минимальной цены (−20)</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#1f2430; --muted:#6b7280;
+    --line:#e4e8f0; --accent:#2f6df6; --accent-dark:#1f53d6;
+    --ok:#11823b; --ok-bg:#e7f6ec; --warn:#9a6b00; --warn-bg:#fff6e0;
+    --err:#b42318; --err-bg:#fdeceb;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    padding:24px;
+  }
+  .wrap{max-width:880px; margin:0 auto}
+  h1{font-size:22px; margin:0 0 4px}
+  .sub{color:var(--muted); margin:0 0 20px}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    padding:20px; margin-bottom:16px; box-shadow:0 1px 2px rgba(20,30,60,.04);
+  }
+  .rule{
+    background:#f8faff; border:1px dashed var(--line); border-radius:10px;
+    padding:12px 14px; color:#33405a; font-size:14px;
+  }
+  .rule b{color:var(--accent-dark)}
+  .controls{display:flex; gap:18px; align-items:flex-end; flex-wrap:wrap; margin-top:14px}
+  label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px}
+  input[type=number]{
+    width:120px; padding:9px 11px; border:1px solid var(--line); border-radius:9px;
+    font-size:15px; color:var(--ink); background:#fff;
+  }
+  select{
+    padding:9px 11px; border:1px solid var(--line); border-radius:9px;
+    font-size:15px; background:#fff; color:var(--ink); min-width:240px;
+  }
+  #drop{
+    margin-top:6px; border:2px dashed #c3cee6; border-radius:14px;
+    padding:34px 18px; text-align:center; cursor:pointer; transition:.15s;
+    background:#fbfcff;
+  }
+  #drop:hover{border-color:var(--accent); background:#f5f8ff}
+  #drop.over{border-color:var(--accent); background:#eef4ff}
+  #drop .big{font-size:16px; font-weight:600}
+  #drop .small{color:var(--muted); font-size:13px; margin-top:6px}
+  .btn{
+    appearance:none; border:0; border-radius:10px; padding:11px 18px;
+    font-size:15px; font-weight:600; cursor:pointer; background:var(--accent); color:#fff;
+  }
+  .btn:hover{background:var(--accent-dark)}
+  .btn[disabled]{opacity:.5; cursor:not-allowed}
+  .btn.ghost{background:#eef2fb; color:var(--accent-dark)}
+  .msg{border-radius:10px; padding:12px 14px; margin-top:14px; font-size:14px; display:none}
+  .msg.show{display:block}
+  .msg.ok{background:var(--ok-bg); color:var(--ok)}
+  .msg.warn{background:var(--warn-bg); color:var(--warn)}
+  .msg.err{background:var(--err-bg); color:var(--err)}
+  .stats{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px}
+  .pill{background:#f1f4fb; border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:13px}
+  .pill b{font-size:15px}
+  .actions{display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap:wrap}
+  table{border-collapse:collapse; width:100%; margin-top:14px; font-size:13px}
+  th,td{border:1px solid var(--line); padding:6px 9px; text-align:left}
+  th{background:#f6f8fd; color:#374151; font-weight:600}
+  td.num{text-align:right; font-variant-numeric:tabular-nums}
+  .preview-wrap{max-height:340px; overflow:auto; border:1px solid var(--line); border-radius:10px; margin-top:6px}
+  .preview-wrap table{margin:0}
+  .foot{color:var(--muted); font-size:12px; margin-top:18px}
+  code{background:#eef1f8; padding:1px 5px; border-radius:5px}
+  @media (max-width:600px){
+    body{padding:14px}
+    h1{font-size:20px}
+    .card{padding:16px}
+    #drop{padding:26px 12px}
+    .controls{gap:12px}
+    #sheetBox{width:100%}
+    select{min-width:0; width:100%}
+    input[type=number]{width:100%}
+    .controls > div{flex:1 1 100%}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Корректировка минимальной цены</h1>
+  <p class="sub">Выберите файл-шаблон — программа заполнит столбец <b>K</b> и вернёт исправленную таблицу. Таблица обрабатывается прямо в браузере, данные никуда не загружаются.</p>
+
+  <div class="card">
+    <div class="rule">
+      Правила заполнения столбца <b>K</b>:<br>
+      • если в <b>J</b> пусто или 0, а в <b>I</b> есть число → <b>I − <span id="ruleN">20</span></b> (округлённо);<br>
+      • если в <b>J</b> есть значение вида «790 (осталось 23 дня)» → переносим только число (<b>790</b>).<br>
+      Остальные строки не меняются.
+    </div>
+
+    <div class="controls">
+      <div>
+        <label for="subtract">Вычитать из столбца I</label>
+        <input id="subtract" type="number" value="20" step="1">
+      </div>
+      <div id="sheetBox" style="display:none">
+        <label for="sheetSel">Лист для обработки</label>
+        <select id="sheetSel"></select>
+      </div>
+    </div>
+
+    <div id="drop">
+      <div class="big">Нажмите, чтобы выбрать файл .xlsx</div>
+      <div class="small">или перетащите его сюда (на компьютере)</div>
+      <input id="file" type="file" accept=".xlsx,.xlsm" hidden>
+    </div>
+
+    <div id="msg" class="msg"></div>
+
+    <div id="result" style="display:none">
+      <div class="stats" id="stats"></div>
+      <div class="actions">
+        <button id="download" class="btn">⬇ Скачать исправленную таблицу</button>
+        <span id="fileInfo" class="small" style="color:var(--muted)"></span>
+      </div>
+      <div id="previewBox" style="display:none">
+        <p class="small" style="color:var(--muted); margin:16px 0 0">Изменённые строки (для проверки):</p>
+        <div class="preview-wrap">
+          <table id="preview">
+            <thead><tr><th>Строка</th><th>I (исходная)</th><th>J (исходная)</th><th>K было</th><th>K стало</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="moreNote" class="small" style="color:var(--muted)"></p>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    Открывайте в современном браузере: Microsoft Edge, Google Chrome или Safari на iPhone (iOS 16.4+).
+    Поддерживаются форматы <code>.xlsx</code> и <code>.xlsm</code>. Программа не отправляет данные никуда —
+    таблица обрабатывается прямо в браузере, даже если страница открыта по ссылке.
+  </p>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- элементы ---------- */
+const $ = id => document.getElementById(id);
+const dropEl = $("drop"), fileEl = $("file"), msgEl = $("msg");
+const subtractEl = $("subtract"), ruleNEl = $("ruleN");
+const sheetBox = $("sheetBox"), sheetSel = $("sheetSel");
+const resultEl = $("result"), statsEl = $("stats"), fileInfoEl = $("fileInfo");
+const downloadBtn = $("download");
+const previewBox = $("previewBox"), previewBody = document.querySelector("#preview tbody"), moreNote = $("moreNote");
+
+const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+/* состояние */
+let fileBytes = null;     // Uint8Array исходного файла
+let baseName = "таблица"; // имя без расширения
+let ext = "xlsx";
+let parsed = null;        // {entries, sheets:[{name,path,rows}], shared:[]}
+let lastBlob = null;
+
+/* ---------- UI helpers ---------- */
+function showMsg(text, type){ msgEl.textContent = text; msgEl.className = "msg show " + type; }
+function hideMsg(){ msgEl.className = "msg"; }
+subtractEl.addEventListener("input", () => {
+  const v = parseFloat(subtractEl.value); ruleNEl.textContent = isFinite(v) ? v : 20;
+  if (parsed) runProcessing();
+});
+
+/* ---------- drag&drop ---------- */
+dropEl.addEventListener("click", () => fileEl.click());
+fileEl.addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+["dragenter","dragover"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.remove("over"); }));
+dropEl.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+/* ---------- загрузка файла ---------- */
+async function loadFile(file){
+  hideMsg(); resultEl.style.display = "none"; sheetBox.style.display = "none";
+  parsed = null; lastBlob = null;
+
+  const name = file.name || "таблица.xlsx";
+  const dot = name.lastIndexOf(".");
+  ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "xlsx";
+  baseName = dot >= 0 ? name.slice(0, dot) : name;
+
+  if (ext === "xls"){ showMsg("Старый формат .xls не поддерживается. Откройте файл в Excel и пересохраните как .xlsx.", "err"); return; }
+  if (ext !== "xlsx" && ext !== "xlsm"){ showMsg("Нужен файл .xlsx (или .xlsm). Получен: ." + ext, "err"); return; }
+  if (typeof DecompressionStream === "undefined"){
+    showMsg("Ваш браузер слишком старый для распаковки .xlsx. Откройте файл в Microsoft Edge или Google Chrome.", "err"); return;
+  }
+
+  try{
+    const buf = await file.arrayBuffer();
+    fileBytes = new Uint8Array(buf);
+    parsed = await parseWorkbook(fileBytes);
+
+    // селектор листов
+    sheetSel.innerHTML = "";
+    parsed.sheets.forEach((s, i) => {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = s.name + " — строк: " + s.rows;
+      sheetSel.appendChild(opt);
+    });
+    // по умолчанию — лист с наибольшим числом строк
+    let best = 0; parsed.sheets.forEach((s, i) => { if (s.rows > parsed.sheets[best].rows) best = i; });
+    sheetSel.value = String(best);
+    if (parsed.sheets.length > 1) sheetBox.style.display = "";
+    sheetSel.onchange = () => runProcessing();
+
+    await runProcessing();
+  }catch(err){
+    console.error(err);
+    showMsg("Не удалось обработать файл: " + (err && err.message ? err.message : err), "err");
+  }
+}
+
+/* ---------- основная обработка выбранного листа ---------- */
+async function runProcessing(){
+  if (!parsed) return;
+  hideMsg();
+  const subtract = isFinite(parseFloat(subtractEl.value)) ? parseFloat(subtractEl.value) : 20;
+  const sheet = parsed.sheets[parseInt(sheetSel.value, 10) || 0];
+
+  const sheetEntry = parsed.entries.find(e => e.name === sheet.path);
+  const xmlBytes = await getEntryBytes(sheetEntry);
+  const xmlText = new TextDecoder("utf-8").decode(xmlBytes);
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length){ showMsg("Лист повреждён или имеет неподдерживаемый формат XML.", "err"); return; }
+
+  const ns = doc.documentElement.namespaceURI;
+  const rows = Array.from(doc.getElementsByTagName("row"));
+  const shared = parsed.shared;
+
+  let changed = 0, skippedNoTrigger = 0, skippedNoNumber = 0;
+  const changes = [];
+
+  for (const row of rows){
+    const cells = {};
+    for (const c of Array.from(row.children)){
+      if (c.localName !== "c") continue;
+      const ref = c.getAttribute("r");
+      const sp = splitRef(ref);
+      if (sp) cells[sp.colNum] = c;
+    }
+    const rowNum = row.getAttribute("r") || "";
+    const iCell = cells[9];   // I
+    const jCell = cells[10];  // J
+    const kCell = cells[11];  // K
+
+    const iVal = cellValue(iCell, shared);
+    const jVal = cellValue(jCell, shared);
+
+    // J пусто или 0
+    const jEmpty = !jCell || iIsEmptyVal(jVal);
+    const jNum = toNum(jVal);
+    const jZero = isFinite(jNum) && jNum === 0;
+    const jEmptyOrZero = jEmpty || jZero;
+
+    // I не пусто и является числом
+    const iNum = toNum(iVal);
+    const iHasValue = !!iCell && !iIsEmptyVal(iVal);
+
+    const oldK = kCell ? (cellValue(kCell, shared).text ?? "") : "";
+    let newK;
+
+    if (jEmptyOrZero){
+      // J пусто или 0 → K = округл(I − 20), если в I есть число
+      if (!iHasValue){ skippedNoTrigger++; continue; }      // I пусто — пропускаем
+      if (!isFinite(iNum)){ skippedNoNumber++; continue; }  // I есть, но не число — пропускаем
+      newK = Math.round(iNum - subtract);
+    } else {
+      // J содержит значение (напр. "790 (осталось 23 дня)") → переносим только число из J
+      const jExtract = extractNumber(jVal.text);
+      if (!isFinite(jExtract)){ skippedNoNumber++; continue; } // в J нет числа — пропускаем
+      newK = jExtract;
+    }
+
+    setNumericCell(row, doc, ns, 11, "K" + rowNum, newK);
+    changed++;
+    if (changes.length < 300) changes.push({ row: rowNum, i: iVal.text ?? "", j: jVal.text ?? "", oldK: oldK, newK: newK });
+  }
+
+  // сериализуем изменённый лист
+  let out = new XMLSerializer().serializeToString(doc);
+  if (!out.startsWith("<?xml")) out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + out;
+  const newXmlBytes = new TextEncoder().encode(out);
+
+  // собираем новый xlsx: все записи как есть, кроме изменённого листа (храним без сжатия)
+  const outEntries = parsed.entries.map(e => {
+    if (e.name === sheet.path){
+      return { name:e.name, flags:e.flags, method:0, modtime:e.modtime, moddate:e.moddate,
+               crc:crc32(newXmlBytes), compSize:newXmlBytes.length, uncompSize:newXmlBytes.length, data:newXmlBytes };
+    }
+    return { name:e.name, flags:e.flags, method:e.method, modtime:e.modtime, moddate:e.moddate,
+             crc:e.crc, compSize:e.compSize, uncompSize:e.uncompSize, data:e.raw };
+  });
+  lastBlob = buildZip(outEntries);
+
+  renderResult({ sheetName: sheet.name, changed, skippedNoTrigger, skippedNoNumber, totalRows: rows.length, changes });
+}
+
+/* ---------- вывод результата ---------- */
+function renderResult(r){
+  resultEl.style.display = "";
+  statsEl.innerHTML = "";
+  const add = (label, val) => { const d = document.createElement("div"); d.className = "pill"; d.innerHTML = label + " <b>" + val + "</b>"; statsEl.appendChild(d); };
+  add("Лист:", escapeHtml(r.sheetName));
+  add("Изменено строк:", r.changed);
+  add("Пропущено:", r.skippedNoTrigger + r.skippedNoNumber);
+  if (r.skippedNoNumber > 0) add("Из них I не число:", r.skippedNoNumber);
+
+  if (r.changed === 0) showMsg("Подходящих строк не найдено. Файл всё равно можно скачать (без изменений). Проверьте, тот ли выбран лист.", "warn");
+  else showMsg("Готово. Заполнено строк: " + r.changed + ". Нажмите «Скачать».", "ok");
+
+  previewBody.innerHTML = "";
+  if (r.changes.length){
+    previewBox.style.display = "";
+    for (const c of r.changes){
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td class='num'>" + escapeHtml(c.row) + "</td><td class='num'>" + escapeHtml(String(c.i)) +
+                     "</td><td>" + escapeHtml(String(c.j)) +
+                     "</td><td class='num'>" + escapeHtml(String(c.oldK)) + "</td><td class='num'>" + escapeHtml(String(c.newK)) + "</td>";
+      previewBody.appendChild(tr);
+    }
+    moreNote.textContent = r.changed > r.changes.length ? ("…и ещё " + (r.changed - r.changes.length) + " строк (показаны первые " + r.changes.length + ").") : "";
+  } else previewBox.style.display = "none";
+
+  fileInfoEl.textContent = "→ " + baseName + " (исправлено)." + ext;
+}
+
+downloadBtn.addEventListener("click", () => {
+  if (!lastBlob) return;
+  const url = URL.createObjectURL(lastBlob);
+  const a = document.createElement("a");
+  a.href = url; a.download = baseName + " (исправлено)." + ext;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+});
+
+/* ================= XLSX / ZIP движок ================= */
+
+/* CRC32 */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes){
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+/* распаковка одной записи через встроенный в браузер DecompressionStream */
+async function inflateRaw(bytes){
+  const ds = new DecompressionStream("deflate-raw");
+  const w = ds.writable.getWriter();
+  w.write(bytes); w.close();
+  const ab = await new Response(ds.readable).arrayBuffer();
+  return new Uint8Array(ab);
+}
+async function getEntryBytes(e){
+  if (e.method === 0) return e.raw;
+  if (e.method === 8) return await inflateRaw(e.raw);
+  throw new Error("неподдерживаемый метод сжатия " + e.method + " в " + e.name);
+}
+
+/* поиск End Of Central Directory */
+function findEOCD(bytes, dv){
+  const min = Math.max(0, bytes.length - 22 - 65535);
+  for (let i = bytes.length - 22; i >= min; i--) if (dv.getUint32(i, true) === 0x06054b50) return i;
+  return -1;
+}
+
+/* разбор контейнера ZIP -> записи */
+function readEntries(bytes){
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const eo = findEOCD(bytes, dv);
+  if (eo < 0) throw new Error("это не похоже на .xlsx (не найден ZIP).");
+  const total = dv.getUint16(eo + 10, true);
+  let p = dv.getUint32(eo + 16, true);
+  const entries = [];
+  for (let n = 0; n < total; n++){
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const flags = dv.getUint16(p + 8, true);
+    const method = dv.getUint16(p + 10, true);
+    const modtime = dv.getUint16(p + 12, true);
+    const moddate = dv.getUint16(p + 14, true);
+    const crc = dv.getUint32(p + 16, true);
+    const compSize = dv.getUint32(p + 20, true);
+    const uncompSize = dv.getUint32(p + 24, true);
+    const nameLen = dv.getUint16(p + 28, true);
+    const extraLen = dv.getUint16(p + 30, true);
+    const commentLen = dv.getUint16(p + 32, true);
+    const localOff = dv.getUint32(p + 42, true);
+    const name = utf8(bytes.subarray(p + 46, p + 46 + nameLen));
+    // данные начала из ЛОКАЛЬНОГО заголовка
+    const lNameLen = dv.getUint16(localOff + 26, true);
+    const lExtraLen = dv.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const raw = bytes.subarray(dataStart, dataStart + compSize);
+    entries.push({ name, flags, method, modtime, moddate, crc, compSize, uncompSize, raw });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  if (!entries.length) throw new Error("в архиве нет записей.");
+  return entries;
+}
+
+/* читаем книгу: список листов + общие строки */
+async function parseWorkbook(bytes){
+  const entries = readEntries(bytes);
+
+  // sharedStrings
+  let shared = [];
+  const ss = entries.find(e => e.name === "xl/sharedStrings.xml");
+  if (ss){
+    const t = utf8(await getEntryBytes(ss));
+    const d = new DOMParser().parseFromString(t, "application/xml");
+    shared = Array.from(d.getElementsByTagName("si")).map(si => textOf(si));
+  }
+
+  // имена листов и их r:id из workbook.xml
+  let sheetDefs = [];
+  const wb = entries.find(e => e.name === "xl/workbook.xml");
+  if (wb){
+    const t = utf8(await getEntryBytes(wb));
+    const d = new DOMParser().parseFromString(t, "application/xml");
+    sheetDefs = Array.from(d.getElementsByTagName("sheet")).map(s => ({
+      name: s.getAttribute("name") || "Лист",
+      rid: s.getAttribute("r:id") || s.getAttributeNS(NS_REL, "id")
+    }));
+  }
+  // rId -> target
+  const relMap = {};
+  const rels = entries.find(e => e.name === "xl/_rels/workbook.xml.rels");
+  if (rels){
+    const t = utf8(await getEntryBytes(rels));
+    const d = new DOMParser().parseFromString(t, "application/xml");
+    Array.from(d.getElementsByTagName("Relationship")).forEach(r => { relMap[r.getAttribute("Id")] = r.getAttribute("Target"); });
+  }
+
+  // все файлы-листы
+  const sheetFiles = entries.filter(e => /^xl\/worksheets\/sheet[^/]*\.xml$/i.test(e.name)).map(e => e.name);
+
+  // собираем список листов с путями
+  let sheets = [];
+  for (const def of sheetDefs){
+    let target = def.rid ? relMap[def.rid] : null;
+    let path = target ? normalizePath(target) : null;
+    if (path && entries.find(e => e.name === path)) sheets.push({ name: def.name, path });
+  }
+  // запасной вариант, если по rels не сошлось
+  if (!sheets.length){
+    sheets = sheetFiles.map((p, i) => ({ name: "Лист " + (i + 1), path: p }));
+  }
+  if (!sheets.length) throw new Error("в книге не найдено ни одного листа.");
+
+  // считаем строки в каждом листе (для выбора по умолчанию и подсказки)
+  for (const s of sheets){
+    const e = entries.find(x => x.name === s.path);
+    const t = utf8(await getEntryBytes(e));
+    s.rows = (t.match(/<row[ >\/]/g) || []).length;
+  }
+  return { entries, sheets, shared };
+}
+
+function normalizePath(target){
+  if (!target) return null;
+  if (target.charAt(0) === "/") return target.slice(1);          // абсолютный путь в архиве
+  return "xl/" + target.replace(/^\.\//, "").replace(/^\/+/, ""); // относительно папки xl
+}
+
+/* ---------- работа с ячейками ---------- */
+function utf8(bytes){ return new TextDecoder("utf-8").decode(bytes); }
+function colToNum(letters){ let n = 0; for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64); return n; }
+function splitRef(ref){ if (!ref) return null; const m = /^([A-Za-z]+)(\d+)$/.exec(ref); return m ? { colNum: colToNum(m[1].toUpperCase()), row: +m[2] } : null; }
+function textOf(el){ const ts = el.getElementsByTagName("t"); if (!ts.length) return (el.textContent || ""); let s = ""; for (const t of ts) s += t.textContent; return s; }
+
+function cellValue(c, shared){
+  if (!c) return { empty: true, text: "" };
+  const t = c.getAttribute("t");
+  if (t === "inlineStr"){ const is = c.getElementsByTagName("is")[0]; const txt = is ? textOf(is) : ""; return { empty: txt.trim() === "", text: txt }; }
+  const vEl = c.getElementsByTagName("v")[0];
+  if (!vEl) return { empty: true, text: "" };
+  const raw = vEl.textContent != null ? vEl.textContent : "";
+  if (t === "s"){ const idx = parseInt(raw, 10); const txt = shared[idx] != null ? shared[idx] : ""; return { empty: txt.trim() === "", text: txt }; }
+  if (t === "str" || t === "e" || t === "b") return { empty: raw.trim() === "", text: raw };
+  return { empty: raw.trim() === "", text: raw }; // число (t отсутствует или "n")
+}
+function iIsEmptyVal(v){ return !v || v.empty || (v.text != null && String(v.text).trim() === ""); }
+function toNum(v){
+  if (!v || v.text == null) return NaN;
+  const s = String(v.text).trim();
+  if (s === "") return NaN;
+  return Number(s.replace(",", ".")); // на случай десятичной запятой в текстовых ячейках
+}
+// вытащить первое число из текста: "790 (осталось 23 дня)" -> 790
+function extractNumber(text){
+  if (text == null) return NaN;
+  const m = /-?\d+(?:[.,]\d+)?/.exec(String(text));
+  return m ? Number(m[0].replace(",", ".")) : NaN;
+}
+
+/* записать число в ячейку (создать при отсутствии, сохранив стиль 's') */
+function setNumericCell(rowEl, doc, ns, colNum, ref, value){
+  const kids = Array.from(rowEl.children).filter(c => c.localName === "c");
+  let target = null, insertBefore = null;
+  for (const c of kids){
+    const sp = splitRef(c.getAttribute("r"));
+    if (!sp) continue;
+    if (sp.colNum === colNum){ target = c; break; }
+    if (sp.colNum > colNum && !insertBefore) insertBefore = c;
+  }
+  if (target){
+    target.removeAttribute("t");                 // делаем числовой (стиль 's' сохраняем)
+    while (target.firstChild) target.removeChild(target.firstChild);
+    const v = doc.createElementNS(ns, "v"); v.textContent = String(value); target.appendChild(v);
+  } else {
+    const c = doc.createElementNS(ns, "c"); c.setAttribute("r", ref);
+    const v = doc.createElementNS(ns, "v"); v.textContent = String(value); c.appendChild(v);
+    if (insertBefore) rowEl.insertBefore(c, insertBefore); else rowEl.appendChild(c);
+  }
+}
+
+/* ---------- сборка нового ZIP ---------- */
+function nameBytesOf(s){ const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 0xff; return a; }
+function buildZip(entries){
+  const chunks = [], central = [];
+  let offset = 0;
+  for (const e of entries){
+    const nb = nameBytesOf(e.name);
+    const flags = e.flags & ~0x8;            // снять бит data-descriptor
+    const lh = new Uint8Array(30 + nb.length);
+    const dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint16(6, flags, true);
+    dv.setUint16(8, e.method, true);
+    dv.setUint16(10, e.modtime || 0, true);
+    dv.setUint16(12, e.moddate || 0, true);
+    dv.setUint32(14, e.crc >>> 0, true);
+    dv.setUint32(18, e.compSize >>> 0, true);
+    dv.setUint32(22, e.uncompSize >>> 0, true);
+    dv.setUint16(26, nb.length, true);
+    dv.setUint16(28, 0, true);
+    lh.set(nb, 30);
+    chunks.push(lh, e.data);
+
+    const ch = new Uint8Array(46 + nb.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, flags, true);
+    cv.setUint16(10, e.method, true);
+    cv.setUint16(12, e.modtime || 0, true);
+    cv.setUint16(14, e.moddate || 0, true);
+    cv.setUint32(16, e.crc >>> 0, true);
+    cv.setUint32(20, e.compSize >>> 0, true);
+    cv.setUint32(24, e.uncompSize >>> 0, true);
+    cv.setUint16(28, nb.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset >>> 0, true);
+    ch.set(nb, 46);
+    central.push(ch);
+
+    offset += lh.length + e.data.length;
+  }
+  const cdStart = offset;
+  let cdSize = 0;
+  for (const c of central){ chunks.push(c); cdSize += c.length; }
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize >>> 0, true);
+  ev.setUint32(16, cdStart >>> 0, true);
+  chunks.push(eocd);
+  return new Blob(chunks, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+</script>
+</body>
+</html>
